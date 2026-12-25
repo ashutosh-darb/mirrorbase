@@ -32,8 +32,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY --chown=app src ./src
 RUN uv sync --frozen --no-dev
 
-# Download the tree-sitter grammars at build time, not on the first sync.
+# Download the tree-sitter grammars and the embedding model at build time, so the
+# running server never needs the internet and no code is ever sent anywhere.
+ENV FASTEMBED_CACHE_PATH=/home/app/models
 RUN uv run --no-sync python -c "import tree_sitter_language_pack as t; [t.get_language(n) for n in ('typescript','tsx','javascript','java','python','kotlin')]"
+RUN uv run --no-sync python -c "from fastembed import TextEmbedding; TextEmbedding('jinaai/jina-embeddings-v2-base-code')"
 
 ENV MIRRORBASE_DATA_DIR=/data MIRRORBASE_REPOS_FILE=/app/repos.yaml MCP_HOST=0.0.0.0 MCP_PORT=8080
 EXPOSE 8080

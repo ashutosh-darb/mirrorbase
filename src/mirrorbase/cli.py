@@ -7,23 +7,80 @@ import json
 import logging
 import sys
 import time
+from typing import Any
 
+from qdrant_client import models
 from qdrant_client.http.exceptions import ResponseHandlingException
 
 from mirrorbase.config import Settings
+from mirrorbase.dense import Embedder, document_text
 from mirrorbase.indexer import Indexer, SyncResult, sync_all
+from mirrorbase.paths import is_test_path
 from mirrorbase.scheduler import Scheduler
 from mirrorbase.server import Tools, build_server, transport_security
 from mirrorbase.state import StateFile
-from mirrorbase.store import Store
+from mirrorbase.store import DENSE, Store
 
 log = logging.getLogger("mirrorbase")
 
 
 def _build(settings: Settings) -> Indexer:
-    store = Store(settings.qdrant_url, settings.collection_prefix)
+    embedder = Embedder(settings.dense_model, settings.dense_max_tokens) if settings.dense_model else None
+    store = Store(
+        settings.qdrant_url, settings.collection_prefix, dense_dimensions=embedder.dimensions if embedder else None
+    )
     state = StateFile(settings.data_dir / "state.json")
-    return Indexer(settings, store, state)
+    return Indexer(settings, store, state, embedder)
+
+
+def migrate_dense(indexer: Indexer, batch: int = 256) -> None:
+    """Copies the BM25 index into code_v2 with dense vectors added, then switches the alias.
+
+    The live collection keeps serving until the switch; the old one is kept for rollback.
+    """
+    store, embedder = indexer.store, indexer.embedder
+    if embedder is None:
+        raise SystemExit("MIRRORBASE_DENSE_MODEL is empty: nothing to migrate to")
+    source = store.live_collection()
+    target = f"{store.prefix}code_v2"
+    if source == target:
+        print(f"{store.alias} already points at {target}")
+        return
+    store.create_collection(target)
+    total = store.client.count(source, exact=True).count
+    done = embedded = 0
+    started = time.monotonic()
+    offset = None
+    while True:
+        points, offset = store.client.scroll(source, limit=batch, offset=offset, with_payload=True, with_vectors=True)
+        wanted = [p for p in points if not is_test_path(str((p.payload or {}).get("path")))]
+        texts = [
+            document_text(str(p.payload.get("path")), p.payload.get("symbol"), str(p.payload.get("text", "")))
+            for p in wanted
+            if p.payload is not None
+        ]
+        vectors = dict(zip([p.id for p in wanted], embedder.embed_documents(texts), strict=True))
+        out = []
+        for p in points:
+            named: dict[str, Any] = dict(p.vector) if isinstance(p.vector, dict) else {}
+            if p.id in vectors:
+                named[DENSE] = vectors[p.id]
+            out.append(models.PointStruct(id=p.id, vector=named, payload=p.payload))
+        store.client.upsert(target, out, wait=True)
+        done += len(points)
+        embedded += len(wanted)
+        rate = done / max(time.monotonic() - started, 1e-6)
+        print(
+            f"  {done}/{total} copied, {embedded} embedded, {rate:.0f}/s, "
+            f"~{(total - done) / max(rate, 1e-6) / 60:.0f} min left",
+            flush=True,
+        )
+        if offset is None:
+            break
+    if store.client.count(target, exact=True).count < total:
+        raise SystemExit("copy incomplete; alias not switched")
+    store.switch_alias(target)
+    print(f"{store.alias} now points at {target}; {source} kept for rollback")
 
 
 def _wait_for_qdrant(store: Store, seconds: int = 60) -> None:
@@ -65,6 +122,7 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("--path")
     search.add_argument("--limit", type=int, default=10)
     sub.add_parser("repos", help="show what is indexed")
+    sub.add_parser("migrate-dense", help="add dense embeddings (hybrid search) and switch the index over")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -104,10 +162,16 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{r['score']:7.2f}  {where}  {r['symbol'] or ''} ({r['kind']})")
         print(f"{out['count']} results in {ms:.0f} ms")
         return
+    if args.command == "migrate-dense":
+        migrate_dense(indexer)
+        return
     if args.command == "repos":
         print(json.dumps(tools.list_repos(), indent=2))
         return
 
+    if indexer.embedder is not None and indexer.store.live_has_dense():
+        # Load the model now, so the first question isn't slow.
+        indexer.embedder.embed_query("warm up")
     scheduler = Scheduler(settings, indexer)
     if not args.no_sync:
         scheduler.start()

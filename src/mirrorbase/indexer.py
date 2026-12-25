@@ -14,16 +14,19 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from qdrant_client import models
 
 from mirrorbase import bm25, secret_scan
 from mirrorbase.chunker import Chunk, chunk_file
 from mirrorbase.config import MAX_FILE_BYTES, RepoConfig, Settings
+from mirrorbase.dense import Embedder, document_text
 from mirrorbase.git import GitError, Mirror
 from mirrorbase.links import Link, LinkIndex, extract
+from mirrorbase.paths import is_test_path
 from mirrorbase.state import RepoState, StateFile, now
-from mirrorbase.store import VECTOR, Store, parent_dirs, point_id
+from mirrorbase.store import DENSE, VECTOR, Store, parent_dirs, point_id
 from mirrorbase.tokenize import tokenize
 
 log = logging.getLogger(__name__)
@@ -57,8 +60,9 @@ def _overlaps(chunk: Chunk, findings: list[secret_scan.Finding]) -> bool:
 
 
 class Indexer:
-    def __init__(self, settings: Settings, store: Store, state: StateFile) -> None:
+    def __init__(self, settings: Settings, store: Store, state: StateFile, embedder: Embedder | None = None) -> None:
         self.settings = settings
+        self.embedder = embedder
         self.store = store
         self.state = state
         self.links = LinkIndex(Path(settings.data_dir) / "links.json")
@@ -153,7 +157,8 @@ class Indexer:
                 # A first index takes the BM25 length norm from its first batch; the
                 # repository's true average is saved for the syncs after it.
                 average = lengths / len(tokens) if tokens else 100.0
-            written += self.store.upsert(self._points(repo.name, head, kept, tokens, average))
+            dense = self._dense_vectors(kept)
+            written += self.store.upsert(self._points(repo.name, head, kept, tokens, average, dense))
             files_indexed += len(texts)
 
         gone = sorted(set(to_remove) | (set(to_index) - set(file_links)))
@@ -199,16 +204,38 @@ class Indexer:
         self.links.update(repo.name, file_links, [], replace_all=True)
         log.info("route index for %s: %d links", repo.name, sum(len(v) for v in file_links.values()))
 
+    def _dense_vectors(self, chunks: list[Chunk]) -> list[list[float] | None]:
+        """Embeddings for non-test chunks when the live collection has a dense vector."""
+        if self.embedder is None or not self.store.live_has_dense():
+            return [None] * len(chunks)
+        wanted = [i for i, c in enumerate(chunks) if not is_test_path(c.path)]
+        vectors = self.embedder.embed_documents(
+            [document_text(chunks[i].path, chunks[i].symbol, chunks[i].text) for i in wanted]
+        )
+        out: list[list[float] | None] = [None] * len(chunks)
+        for i, vector in zip(wanted, vectors, strict=True):
+            out[i] = vector
+        return out
+
     def _points(
-        self, repo: str, commit: str, chunks: list[Chunk], tokens: list[list[str]], average: float
+        self,
+        repo: str,
+        commit: str,
+        chunks: list[Chunk],
+        tokens: list[list[str]],
+        average: float,
+        dense: list[list[float] | None],
     ) -> Iterator[models.PointStruct]:
-        for chunk, toks in zip(chunks, tokens, strict=True):
+        for chunk, toks, vector in zip(chunks, tokens, dense, strict=True):
             indices, values = bm25.document_vector(toks, average)
             if not indices:
                 continue
+            vectors: dict[str, Any] = {VECTOR: models.SparseVector(indices=indices, values=values)}
+            if vector is not None:
+                vectors[DENSE] = vector
             yield models.PointStruct(
                 id=point_id(repo, chunk),
-                vector={VECTOR: models.SparseVector(indices=indices, values=values)},
+                vector=vectors,
                 payload={
                     "repo": repo,
                     "commit": commit,

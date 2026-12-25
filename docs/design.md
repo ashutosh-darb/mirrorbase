@@ -2,7 +2,7 @@
 
 ## What it does
 
-Keeps a keyword index of every repository in `repos.yaml` and serves it over MCP.
+Keeps a search index (BM25 keywords plus self-hosted embeddings) of every repository in `repos.yaml` and serves it over MCP.
 A client (Claude Code, Claude Desktop, a Darb agent) searches, follows symbols and
 reads exact lines, then explains in its own words. Mirrorbase never writes an
 answer and never calls a model.
@@ -10,7 +10,7 @@ answer and never calls a model.
 ## Components
 
 ```
-repos.yaml ─► Scheduler ─► Indexer ─► Qdrant (alias "code" → code_v1)
+repos.yaml ─► Scheduler ─► Indexer ─► Qdrant (alias "code" → code_v2)
  (every hour)    │  git ls-remote / fetch --depth 1         ▲
                  ▼                                          │
               Git mirrors (one bare repo per repository) ◄──┤
@@ -53,7 +53,8 @@ thread, the sync in a background thread. Qdrant runs beside it (`compose.yaml`).
 
 ## Index
 
-One point per chunk. Sparse vector `bm25` (IDF modifier, index on disk); payload on disk:
+One point per chunk. Sparse vector `bm25` (IDF modifier, index on disk) and, for non-test
+chunks, a dense vector `dense` (768 dimensions, cosine, on disk); payload on disk:
 
 | Field | |
 |---|---|
@@ -64,9 +65,9 @@ One point per chunk. Sparse vector `bm25` (IDF modifier, index on disk); payload
 | `commit` | Commit the chunk was written at (results report the repository's current commit) |
 
 Point ids are `uuid5(repo, path, start line, text hash)`, so an unchanged chunk is
-rewritten in place. The collection is reached through the alias `code`: a new layout
-(for example with a dense vector for hybrid search) is built as `code_v2` and the alias
-switched.
+rewritten in place. The collection is reached through the alias `code`. `code_v1` was
+BM25 only; `code_v2` adds the dense vector. `mirrorbase migrate-dense` copies v1 into v2
+with embeddings, switches the alias and keeps v1 for rollback.
 
 ## Code paths and cross-repository links
 
@@ -95,7 +96,14 @@ results, so a second code path is visible without another search.
 
 ## Ranking
 
-BM25 over the chunk's path, symbol and text. The top 200 candidates are re-ranked:
+Hybrid: BM25 over the chunk's path, symbol and text, and a dense search with
+`jinaai/jina-embeddings-v2-base-code` (open weights, Apache 2.0, run in-process with ONNX
+Runtime; the Docker image bakes the weights in, so nothing is downloaded or sent at run
+time). Each returns 200 candidates; Qdrant fuses them with reciprocal rank fusion. A chunk
+is embedded as its path, symbol and first 4,000 characters, cut to 384 tokens. Test files
+are not embedded: they rank low anyway, and skipping them cuts embedding by about 38%.
+With `MIRRORBASE_DENSE_MODEL` empty, or a live collection without the dense vector,
+search is BM25 only. The fused candidates are re-ranked:
 tests × 0.6, Markdown × 0.75, and × 1.6 when the chunk's own name is a query word, so
 `issueIbanCertificate` returns its definition before the tests that call it.
 
@@ -116,7 +124,10 @@ tests × 0.6, Markdown × 0.75, and × 1.6 when the chunk's own name is a query 
 | Chunks | 104,477 | 18,760 | 1,678 |
 | Full index | ~38–69 s | ~8–13 s | ~3 s |
 
-Search over MCP: p50 27 ms. Memory: indexer peak ~400 MB during a full index, the
+Search over MCP: p50 27 ms BM25 only; a query embedding adds 7–8 ms. Embedding the
+77,122 non-test chunks once: ~22 chunks/s natively on the Mac (~60 min), ~8/s inside
+Docker on the Mac (arm64, no GPU). Incremental syncs embed only the changed files.
+With embeddings: the app ~1 GB, Qdrant ~1.5 GB resident, 1.3 GB on disk (v1 kept). Memory: indexer peak ~400 MB during a full index, the
 app ~280 MB at rest; Qdrant ~0.8 GB resident plus page cache, 431 MB on disk.
 
 ## Security
