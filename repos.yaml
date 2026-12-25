@@ -1,0 +1,19 @@
+# Repositories Mirrorbase indexes. Change by reviewed PR; a new entry gets a full
+# index on the next sync. Patterns use ** for any folders. Lockfiles, build output,
+# binaries and secret files (.env*, keys) are always left out.
+repos:
+  - name: darb-portal
+    url: https://github.com/darbpay/darb-portal.git
+    branch: main
+    exclude:
+      - "**/migrations/**"
+      - "**/__fixtures__/**"
+      - "**/*.generated.*"
+
+  - name: darb-mobile
+    url: https://github.com/darbpay/darb-mobile.git
+    branch: main
+
+  - name: darb-ledger
+    url: https://github.com/darbpay/darb-ledger.git
+    branch: main

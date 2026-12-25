@@ -1,0 +1,98 @@
+# Mirrorbase
+
+Private, keyword-based code search for Darb, exposed over MCP. It keeps every
+repository in `repos.yaml` indexed in Qdrant, so Claude Code, Claude Desktop and
+Darb's agents can answer "how does this work?" from the code without a checkout
+or a sandbox. It returns code, never answers: the caller's own model explains.
+
+- **Private.** BM25 keyword search built in-process; no embedding model, no code sent anywhere.
+- **Current.** Checks each repository's branch every hour and indexes only what changed.
+- **Read-only.** Five MCP tools; secrets are never indexed or served.
+
+Design: [docs/design.md](docs/design.md) · Decision record: [docs/adr/0001-mirrorbase.md](docs/adr/0001-mirrorbase.md)
+
+## Run it
+
+Needs Docker and read access to the repositories (here, your `gh` login).
+
+```bash
+GITHUB_TOKEN=$(gh auth token) docker compose up -d --build
+docker compose logs -f mirrorbase     # first full index: about 1.5 minutes for portal, mobile and ledger
+```
+
+That starts two containers from one compose file: `qdrant` (the index, on a volume)
+and `mirrorbase` (the MCP server and the hourly sync in one process). The MCP server
+listens on `http://localhost:8080/mcp`, on this machine only.
+
+## Connect
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http mirrorbase http://localhost:8080/mcp
+```
+
+**Claude Desktop** (its remote connectors are called from Anthropic's servers, so a
+local or VPN-only address needs a local bridge) in `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "mirrorbase": { "command": "npx", "args": ["mcp-remote", "http://localhost:8080/mcp"] } } }
+```
+
+Then ask, for example: *"Using mirrorbase, how is the IBAN certificate generated in darb-portal?"*
+
+## Tools
+
+| Tool | Use it to |
+|---|---|
+| `search_code(query, repo?, path?, language?, limit?)` | Find code by identifiers, error messages, routes, table names |
+| `find_symbol(name, repo?)` | Where a function or class is defined, and the code that uses it |
+| `trace_symbol(name, repo?)` | A function's callers (with the calling line), importers and the functions it calls |
+| `find_writers(field, value?, repo?)` | Every line that sets a field or status, e.g. `status` to `FAILED`; reads in `where:` clauses listed apart |
+| `find_api_link(route, method?)` | Which code serves an HTTP route and which code calls it, across repositories (mobile → portal, portal → ledger) |
+| `read_file(repo, path, start_line?, end_line?)` | Read exact lines at the indexed commit (≤ 400 lines) |
+| `list_dir(repo, path?)` | Browse a repository |
+| `list_repos()` | Which repositories are indexed, at which commit, last sync |
+
+## Register a repository
+
+Add it to `repos.yaml` and restart (`docker compose restart mirrorbase`). It gets a
+full index on the next sync.
+
+```yaml
+  - name: darb-ledger
+    url: https://github.com/darbpay/darb-ledger.git
+    branch: main
+    exclude: ["**/fixtures/**"]
+```
+
+Lockfiles, build output, binaries and secret files (`.env*`, keys, `.npmrc`) are
+always left out; gitleaks drops any chunk with a likely secret.
+
+## Develop
+
+Python 3.13 with [uv](https://docs.astral.sh/uv/). Tests need gitleaks
+(`brew install gitleaks`) and, for the end-to-end tests, Qdrant.
+
+```bash
+uv sync
+docker compose up -d qdrant
+QDRANT_URL=http://localhost:6333 uv run pytest          # all tests
+uv run pytest -m "not qdrant"                           # without Qdrant
+uv run ruff check && uv run ruff format --check && uv run mypy
+
+# Inside the running container:
+docker compose exec mirrorbase uv run --no-sync mirrorbase sync      # sync now (--repo NAME, --full)
+docker compose exec mirrorbase uv run --no-sync mirrorbase search "iban certificate"
+docker compose exec mirrorbase uv run --no-sync mirrorbase repos
+```
+
+Settings (environment): `QDRANT_URL`, `MIRRORBASE_DATA_DIR`, `MIRRORBASE_REPOS_FILE`,
+`SYNC_INTERVAL_SECONDS` (3600), `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`,
+`GITHUB_TOKEN`, `GITLEAKS_BIN`. See `.env.example`.
+
+## Not built yet
+
+Kubernetes manifests, the internal load balancer and VPN access, a read-only
+GitHub App instead of a personal token, CI, and an optional embedding model
+(hybrid search) behind the same alias.

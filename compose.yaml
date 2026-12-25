@@ -1,0 +1,40 @@
+# Mirrorbase and its Qdrant, started together: docker compose up -d
+# The MCP server listens on http://localhost:8080/mcp (this machine only).
+name: mirrorbase
+
+services:
+  qdrant:
+    container_name: mirrorbase-db
+    image: qdrant/qdrant:v1.20.4
+    restart: unless-stopped
+    volumes:
+      - qdrant-data:/qdrant/storage
+    # Exposed on this machine only, for `uv run mirrorbase ...` during development.
+    ports:
+      - "127.0.0.1:6333:6333"
+
+  mirrorbase:
+    container_name: mirrorbase-server
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - qdrant
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      MIRRORBASE_DATA_DIR: /data
+      MIRRORBASE_REPOS_FILE: /app/repos.yaml
+      SYNC_INTERVAL_SECONDS: "3600"
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8080"
+      MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*
+      # Read access to the registered repositories: GITHUB_TOKEN=$(gh auth token) docker compose up -d
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - mirrorbase-data:/data
+      - ./repos.yaml:/app/repos.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  qdrant-data:
+  mirrorbase-data:
