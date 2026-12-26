@@ -1,10 +1,9 @@
 """The Qdrant collection of code chunks.
 
-The alias `code` points at the live collection. `code_v1` holds a BM25 sparse
-vector per chunk; `code_v2` adds a dense embedding (hybrid search). A new layout
-is built beside the live one and the alias switched, with no downtime (see
-`mirrorbase migrate-dense`). Each point is one chunk: its vectors, and its text
-and location as payload.
+One collection, `code_v1`, reached through the alias `code`. A later index (for
+example with an embedding vector added) is built as `code_v2` beside it and the
+alias switched, with no downtime. Each point is one chunk: a BM25 sparse vector
+and the chunk's text and location as payload.
 """
 
 from __future__ import annotations
@@ -20,9 +19,7 @@ from qdrant_client import QdrantClient, models
 from mirrorbase.chunker import Chunk
 
 VECTOR = "bm25"
-DENSE = "dense"
-# Candidates each retriever returns before reciprocal rank fusion.
-PREFETCH = 200
+VERSION = 1
 _NAMESPACE = uuid.UUID("6f1c7f0e-5d0b-4b8e-9a54-2b9a3f6f0c11")
 
 _KEYWORD_FIELDS = ("repo", "commit", "path", "dirs", "language", "kind", "symbol", "symbol_name", "identifiers")
@@ -45,16 +42,26 @@ def parent_dirs(path: str) -> list[str]:
 
 
 class Store:
-    def __init__(self, url: str, prefix: str = "", timeout: int = 60, dense_dimensions: int | None = None) -> None:
+    def __init__(self, url: str, prefix: str = "", timeout: int = 60) -> None:
         self.client = QdrantClient(url=url, timeout=timeout)
-        self.prefix = prefix
         self.alias = f"{prefix}code"
-        self.dense_dimensions = dense_dimensions
-        self.collection = f"{prefix}code_v2" if dense_dimensions else f"{prefix}code_v1"
-        self._live_has_dense: bool | None = None
+        self.collection = f"{prefix}code_v{VERSION}"
 
     def ensure(self) -> None:
-        self.create_collection(self.collection)
+        if not self.client.collection_exists(self.collection):
+            self.client.create_collection(
+                self.collection,
+                vectors_config={},
+                sparse_vectors_config={
+                    VECTOR: models.SparseVectorParams(
+                        index=models.SparseIndexParams(on_disk=True), modifier=models.Modifier.IDF
+                    )
+                },
+                on_disk_payload=True,
+            )
+            for name in _KEYWORD_FIELDS:
+                self.client.create_payload_index(self.collection, name, models.PayloadSchemaType.KEYWORD)
+            self.client.create_payload_index(self.collection, "start_line", models.PayloadSchemaType.INTEGER)
         aliases = {a.alias_name for a in self.client.get_aliases().aliases}
         if self.alias not in aliases:
             self.client.update_collection_aliases(
@@ -64,53 +71,6 @@ class Store:
                     )
                 ]
             )
-        self._live_has_dense = None
-
-    def create_collection(self, name: str) -> None:
-        if not self.client.collection_exists(name):
-            size = self.dense_dimensions if name.endswith("_v2") else None
-            self.client.create_collection(
-                name,
-                vectors_config=(
-                    {DENSE: models.VectorParams(size=size, distance=models.Distance.COSINE, on_disk=True)}
-                    if size
-                    else {}
-                ),
-                sparse_vectors_config={
-                    VECTOR: models.SparseVectorParams(
-                        index=models.SparseIndexParams(on_disk=True), modifier=models.Modifier.IDF
-                    )
-                },
-                on_disk_payload=True,
-            )
-            for field in _KEYWORD_FIELDS:
-                self.client.create_payload_index(name, field, models.PayloadSchemaType.KEYWORD)
-            self.client.create_payload_index(name, "start_line", models.PayloadSchemaType.INTEGER)
-
-    def live_collection(self) -> str:
-        for alias in self.client.get_aliases().aliases:
-            if alias.alias_name == self.alias:
-                return alias.collection_name
-        return self.collection
-
-    def live_has_dense(self) -> bool:
-        """True when the alias points at a collection with a dense vector."""
-        if self._live_has_dense is None:
-            info = self.client.get_collection(self.live_collection())
-            vectors = info.config.params.vectors
-            self._live_has_dense = isinstance(vectors, dict) and DENSE in vectors
-        return self._live_has_dense
-
-    def switch_alias(self, collection: str) -> None:
-        self.client.update_collection_aliases(
-            change_aliases_operations=[
-                models.DeleteAliasOperation(delete_alias=models.DeleteAlias(alias_name=self.alias)),
-                models.CreateAliasOperation(
-                    create_alias=models.CreateAlias(collection_name=collection, alias_name=self.alias)
-                ),
-            ]
-        )
-        self._live_has_dense = None
 
     def drop(self) -> None:
         """Removes the alias and collection (tests)."""
@@ -121,9 +81,8 @@ class Store:
                     models.DeleteAliasOperation(delete_alias=models.DeleteAlias(alias_name=self.alias))
                 ]
             )
-        for name in (f"{self.prefix}code_v1", f"{self.prefix}code_v2"):
-            if self.client.collection_exists(name):
-                self.client.delete_collection(name)
+        if self.client.collection_exists(self.collection):
+            self.client.delete_collection(self.collection)
 
     def upsert(self, points: Iterable[models.PointStruct], batch: int = 256) -> int:
         buffer: list[models.PointStruct] = []
@@ -176,36 +135,9 @@ class Store:
         flt = models.Filter(must=[_match("repo", repo)]) if repo else None
         return self.client.count(self.alias, count_filter=flt, exact=True).count
 
-    def search(
-        self,
-        indices: list[int],
-        values: list[float],
-        flt: models.Filter | None,
-        limit: int,
-        dense: list[float] | None = None,
-    ) -> list[Hit]:
-        """BM25 search; with a dense query vector, BM25 and dense results fused by RRF."""
-        if not indices and dense is None:
+    def search(self, indices: list[int], values: list[float], flt: models.Filter | None, limit: int) -> list[Hit]:
+        if not indices:
             return []
-        if dense is not None:
-            prefetch = [models.Prefetch(query=dense, using=DENSE, filter=flt, limit=max(PREFETCH, limit))]
-            if indices:
-                prefetch.append(
-                    models.Prefetch(
-                        query=models.SparseVector(indices=indices, values=values),
-                        using=VECTOR,
-                        filter=flt,
-                        limit=max(PREFETCH, limit),
-                    )
-                )
-            fused = self.client.query_points(
-                self.alias,
-                prefetch=prefetch,
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=limit,
-                with_payload=True,
-            )
-            return [Hit(p.score, dict(p.payload or {})) for p in fused.points]
         result = self.client.query_points(
             self.alias,
             query=models.SparseVector(indices=indices, values=values),

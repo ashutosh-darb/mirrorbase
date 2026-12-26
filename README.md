@@ -5,8 +5,7 @@ repository in `repos.yaml` indexed in Qdrant, so Claude Code, Claude Desktop and
 Darb's agents can answer "how does this work?" from the code without a checkout
 or a sandbox. It returns code, never answers: the caller's own model explains.
 
-- **Private.** BM25 keyword search built in-process; no code sent anywhere. Hybrid search
-  with a self-hosted embedding model is built in but off: it added no accuracy in testing.
+- **Private.** BM25 keyword search built in-process; no code sent anywhere.
 - **Current.** Checks each repository's branch every hour and indexes only what changed.
 - **Read-only.** Eight MCP tools; secrets are never indexed or served.
 
@@ -90,8 +89,7 @@ docker compose exec mirrorbase uv run --no-sync mirrorbase repos
 
 Settings (environment): `QDRANT_URL`, `MIRRORBASE_DATA_DIR`, `MIRRORBASE_REPOS_FILE`,
 `SYNC_INTERVAL_SECONDS` (3600), `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`,
-`GITHUB_TOKEN`, `GITLEAKS_BIN`, `MIRRORBASE_DENSE_MODEL` (empty: hybrid search off; see
-ADR-0002 to turn it on), `MIRRORBASE_DENSE_MAX_TOKENS` (384). See `.env.example`.
+`GITHUB_TOKEN`, `GITLEAKS_BIN`. See `.env.example`.
 
 ## Not built yet
 

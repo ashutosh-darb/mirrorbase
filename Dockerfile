@@ -32,15 +32,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY --chown=app src ./src
 RUN uv sync --frozen --no-dev
 
-# Download the tree-sitter grammars at build time, so the running server never needs
-# the internet and no code is ever sent anywhere.
+# Download the tree-sitter grammars at build time, not on the first sync.
 RUN uv run --no-sync python -c "import tree_sitter_language_pack as t; [t.get_language(n) for n in ('typescript','tsx','javascript','java','python','kotlin')]"
-
-# Hybrid search is off by default (docs/adr/0002-hybrid-search.md). To turn it on, build with
-# --build-arg DENSE_MODEL=jinaai/jina-embeddings-v2-base-code: the weights are baked in here.
-ARG DENSE_MODEL=
-ENV FASTEMBED_CACHE_PATH=/home/app/models MIRRORBASE_DENSE_MODEL=${DENSE_MODEL}
-RUN if [ -n "$DENSE_MODEL" ]; then uv run --no-sync python -c "import sys; from fastembed import TextEmbedding; TextEmbedding(sys.argv[1])" "$DENSE_MODEL"; fi
 
 ENV MIRRORBASE_DATA_DIR=/data MIRRORBASE_REPOS_FILE=/app/repos.yaml MCP_HOST=0.0.0.0 MCP_PORT=8080
 EXPOSE 8080

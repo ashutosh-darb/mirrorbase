@@ -17,7 +17,6 @@ from qdrant_client import models
 from mirrorbase import bm25, secret_scan
 from mirrorbase.config import RepoConfig, Settings, is_secret_path
 from mirrorbase.indexer import Indexer
-from mirrorbase.paths import is_test_path
 from mirrorbase.store import build_filter
 from mirrorbase.tokenize import tokenize
 
@@ -52,6 +51,9 @@ _WRITE_CALL = re.compile(r"\.(update|updateMany|create|createMany|upsert|insert|
 TEST_WEIGHT = 0.6
 DOC_WEIGHT = 0.75
 NAME_WEIGHT = 1.6
+_TEST_PATH = re.compile(
+    r"(^|/)(__tests__|__mocks__|tests?|spec|e2e|fixtures?)/|\.(test|spec|stories)\.[a-z]+$|Tests?\.(java|kt)$"
+)
 
 INSTRUCTIONS = """\
 Mirrorbase searches Darb's code (darb-portal, darb-mobile, darb-ledger). It returns code,
@@ -96,6 +98,10 @@ def _snippet(text: str) -> tuple[str, bool]:
     cut = "\n".join(lines[:SNIPPET_LINES])
     truncated = len(lines) > SNIPPET_LINES or len(cut) > SNIPPET_CHARS
     return cut[:SNIPPET_CHARS], truncated
+
+
+def is_test_path(path: str) -> bool:
+    return _TEST_PATH.search(path) is not None
 
 
 def rank_weight(payload: dict[str, Any], query_tokens: set[str]) -> float:
@@ -178,10 +184,7 @@ class Tools:
         limit = max(1, min(limit, MAX_RESULTS))
         indices, values = bm25.query_vector(tokens)
         flt = build_filter(repo=repo, path=_clean_path(path) if path else None, language=language)
-        dense = None
-        if self.indexer.embedder is not None and self.store.live_has_dense():
-            dense = self.indexer.embedder.embed_query(query)
-        hits = self.store.search(indices, values, flt, max(CANDIDATES, limit), dense=dense)
+        hits = self.store.search(indices, values, flt, max(CANDIDATES, limit))
         query_tokens = set(tokens)
         ordered = sorted(hits, key=lambda h: h.score * rank_weight(h.payload, query_tokens), reverse=True)
         ranked = ordered[:limit]

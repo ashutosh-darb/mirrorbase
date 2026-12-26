@@ -1,6 +1,6 @@
 # ADR-0002: Hybrid search with a self-hosted embedding model
 
-**Status**: Rejected (built, tested, switched off) · **Date**: 2026-12-26 · **Relates to**: [ADR-0001](0001-mirrorbase.md) decision 2
+**Status**: Rejected (built, tested, removed) · **Date**: 2026-12-26 · **Relates to**: [ADR-0001](0001-mirrorbase.md) decision 2
 
 ## Context
 
@@ -37,8 +37,8 @@ right files and drew an incomplete conclusion, which better retrieval does not f
 
 ## Decision
 
-Keep BM25 only (`code_v1`). The hybrid code stays, off by default
-(`MIRRORBASE_DENSE_MODEL` empty), in case a larger test set shows a gain.
+Keep BM25 only (`code_v1`). The hybrid code is removed rather than left switched off, so
+it cannot go stale; it is in commit `75a5289` if a larger test set ever justifies it.
 
 ## Cost that decided it
 
@@ -48,9 +48,8 @@ Keep BM25 only (`code_v1`). The hybrid code stays, off by default
 | Docker image | ~1.2 GB | ~2.3 GB |
 | First index | ~1.5 min | + ~1 hour of embedding on a laptop CPU |
 
-## Turning it on later
+## Bringing it back
 
-Build with `--build-arg DENSE_MODEL=jinaai/jina-embeddings-v2-base-code` (bakes the weights
-into the image and sets `MIRRORBASE_DENSE_MODEL`), run `mirrorbase migrate-dense` once to
-build `code_v2` beside `code_v1` and switch the alias, and re-run the eval. To undo, switch
-the alias back to `code_v1` and rebuild without the argument.
+Restore the code from commit `75a5289` (`dense.py`, `mirrorbase migrate-dense`, the dense
+path in `store.py`), build `code_v2` beside `code_v1`, switch the alias, and re-run the
+eval before keeping it.

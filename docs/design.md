@@ -65,8 +65,7 @@ One point per chunk. Sparse vector `bm25` (IDF modifier, index on disk); payload
 
 Point ids are `uuid5(repo, path, start line, text hash)`, so an unchanged chunk is
 rewritten in place. The collection is reached through the alias `code`, so a new layout
-can be built beside it and switched to. `code_v2` (BM25 plus a dense vector, built by
-`mirrorbase migrate-dense`) is supported but not used; see ADR-0002.
+can be built beside it and switched to.
 
 ## Code paths and cross-repository links
 
@@ -99,9 +98,8 @@ BM25 over the chunk's path, symbol and text. The top 200 candidates are re-ranke
 tests × 0.6, Markdown × 0.75, and × 1.6 when the chunk's own name is a query word, so
 `issueIbanCertificate` returns its definition before the tests that call it.
 
-Hybrid search (BM25 fused with a self-hosted embedding model by reciprocal rank fusion)
-is implemented and switched off. On the 24 test questions it gave the same accuracy for
-2.3× the memory; ADR-0002 has the numbers and how to turn it on.
+Hybrid search (BM25 fused with a self-hosted embedding model) was tried and removed: the
+same accuracy for about 3× the memory. ADR-0002 has the numbers.
 
 ## Limits and caps
 
