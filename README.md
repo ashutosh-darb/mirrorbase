@@ -1,16 +1,16 @@
 # Mirrorbase
 
-Private code search for Darb, exposed over MCP. It keeps every
+Private, keyword-based code search for Darb, exposed over MCP. It keeps every
 repository in `repos.yaml` indexed in Qdrant, so Claude Code, Claude Desktop and
 Darb's agents can answer "how does this work?" from the code without a checkout
 or a sandbox. It returns code, never answers: the caller's own model explains.
 
-- **Private.** BM25 keyword search plus a self-hosted embedding model (hybrid search), both
-  run in-process; no code is sent anywhere.
+- **Private.** BM25 keyword search built in-process; no code sent anywhere. Hybrid search
+  with a self-hosted embedding model is built in but off: it added no accuracy in testing.
 - **Current.** Checks each repository's branch every hour and indexes only what changed.
 - **Read-only.** Eight MCP tools; secrets are never indexed or served.
 
-Design: [docs/design.md](docs/design.md) · Decision records: [ADR-0001](docs/adr/0001-mirrorbase.md), [ADR-0002 hybrid search](docs/adr/0002-hybrid-search.md)
+Design: [docs/design.md](docs/design.md) · Decision records: [ADR-0001](docs/adr/0001-mirrorbase.md), [ADR-0002 hybrid search, not adopted](docs/adr/0002-hybrid-search.md)
 
 ## Run it
 
@@ -86,13 +86,12 @@ uv run ruff check && uv run ruff format --check && uv run mypy
 docker compose exec mirrorbase uv run --no-sync mirrorbase sync      # sync now (--repo NAME, --full)
 docker compose exec mirrorbase uv run --no-sync mirrorbase search "iban certificate"
 docker compose exec mirrorbase uv run --no-sync mirrorbase repos
-docker compose exec mirrorbase uv run --no-sync mirrorbase migrate-dense   # one-time: add embeddings to a BM25-only index
 ```
 
 Settings (environment): `QDRANT_URL`, `MIRRORBASE_DATA_DIR`, `MIRRORBASE_REPOS_FILE`,
 `SYNC_INTERVAL_SECONDS` (3600), `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`,
-`GITHUB_TOKEN`, `GITLEAKS_BIN`, `MIRRORBASE_DENSE_MODEL` (empty turns hybrid search off),
-`MIRRORBASE_DENSE_MAX_TOKENS` (384). See `.env.example`.
+`GITHUB_TOKEN`, `GITLEAKS_BIN`, `MIRRORBASE_DENSE_MODEL` (empty: hybrid search off; see
+ADR-0002 to turn it on), `MIRRORBASE_DENSE_MAX_TOKENS` (384). See `.env.example`.
 
 ## Not built yet
 

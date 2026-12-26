@@ -1,6 +1,6 @@
 # ADR-0002: Hybrid search with a self-hosted embedding model
 
-**Status**: Accepted · **Date**: 2026-12-26 · **Amends**: [ADR-0001](0001-mirrorbase.md) decision 2
+**Status**: Rejected (built, tested, switched off) · **Date**: 2026-12-26 · **Relates to**: [ADR-0001](0001-mirrorbase.md) decision 2
 
 ## Context
 
@@ -9,9 +9,9 @@ questions phrased in product words that never appear in the code ("stop a card f
 spending" vs `setCardFrozen`). An embedding model can run in-process with open weights,
 which keeps ADR-0001's reason intact.
 
-## Decision
+## What was tried
 
-Add a dense vector beside BM25 and fuse the two with reciprocal rank fusion in Qdrant.
+A dense vector beside BM25, the two fused with reciprocal rank fusion in Qdrant.
 
 - Model: `jinaai/jina-embeddings-v2-base-code` (768 dimensions, Apache 2.0), run by
   fastembed on ONNX Runtime inside the Mirrorbase process. The weights are downloaded
@@ -22,20 +22,35 @@ Add a dense vector beside BM25 and fuse the two with reciprocal rank fusion in Q
 
 ## Results
 
-Same 24 questions as before (10 #product-support, 10 asked of Darb Agent, 4 cross-repo),
-one run each, BM25 → hybrid:
+Same 24 questions (10 #product-support, 10 asked of Darb Agent, 4 cross-repo), one run
+each. Median time · correct / partly / wrong:
 
-| Set | Median time | Correct / partly / wrong |
+| Set | BM25 | Hybrid | BM25 again |
+|---|---|---|---|
+| #product-support | 13.9 s · 8/1/1 | 12.4 s · 8/1/1 | 13.9 s · 8/1/1 |
+| Darb Agent | 17.8 s · 9/1/0 | 16.1 s · 9/1/0 | 15.4 s · 9/1/0 |
+| Cross-repo | 14.6 s · 4/0/0 | 10.6 s · 4/0/0 | 10.5 s · 4/0/0 |
+
+No answer changed grade, and the second BM25 run was as fast as hybrid, so the time
+differences are run-to-run variation. The answers still wrong or partial had found the
+right files and drew an incomplete conclusion, which better retrieval does not fix.
+
+## Decision
+
+Keep BM25 only (`code_v1`). The hybrid code stays, off by default
+(`MIRRORBASE_DENSE_MODEL` empty), in case a larger test set shows a gain.
+
+## Cost that decided it
+
+| | BM25 only | Hybrid |
 |---|---|---|
-| #product-support | 13.9 s → 12.4 s | 8/1/1 → 8/1/1 |
-| Darb Agent | 17.8 s → 16.1 s | 9/1/0 → 9/1/0 |
-| Cross-repo | 14.6 s → 10.6 s | 4/0/0 → 4/0/0 |
+| Memory, app + Qdrant | ~0.8–1.1 GB | ~2.5 GB |
+| Docker image | ~1.2 GB | ~2.3 GB |
+| First index | ~1.5 min | + ~1 hour of embedding on a laptop CPU |
 
-No question got worse, and every set answered faster.
+## Turning it on later
 
-## Consequences
-
-- The first embedding of the index takes about an hour on a laptop CPU; incremental syncs
-  embed only changed files. A GPU or more CPU shortens the first build.
-- The server needs ~1 GB of memory instead of ~280 MB; the image is ~2.3 GB.
-- Rollback: point the alias back at `code_v1` and set `MIRRORBASE_DENSE_MODEL` empty.
+Build with `--build-arg DENSE_MODEL=jinaai/jina-embeddings-v2-base-code` (bakes the weights
+into the image and sets `MIRRORBASE_DENSE_MODEL`), run `mirrorbase migrate-dense` once to
+build `code_v2` beside `code_v1` and switch the alias, and re-run the eval. To undo, switch
+the alias back to `code_v1` and rebuild without the argument.

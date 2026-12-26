@@ -137,8 +137,9 @@ class Settings(BaseModel):
     # Host headers the MCP server accepts (DNS rebinding protection).
     mcp_allowed_hosts: list[str] = Field(default_factory=lambda: ["localhost:*", "127.0.0.1:*"])
     gitleaks_bin: str = "gitleaks"
-    # Self-hosted embedding model for hybrid search; empty turns it off (BM25 only).
-    dense_model: str = "jinaai/jina-embeddings-v2-base-code"
+    # Self-hosted embedding model for hybrid search. Off by default: it added no accuracy
+    # in testing for 2.3x the memory (docs/adr/0002-hybrid-search.md).
+    dense_model: str = ""
     dense_max_tokens: int = 384
     github_token_env: str | None = None
 

@@ -19,8 +19,8 @@ not sit next to the orchestrator's keys, and triage must still be able to read c
    repositories listed in `repos.yaml` and serves them over MCP.
 2. **Keyword search (BM25) only.** Tokens are built in-process (identifiers kept whole
    and split into words); Qdrant stores them as sparse vectors and applies IDF. No
-   embedding model: no code leaves Darb's network to build the index. (Amended by
-   [ADR-0002](0002-hybrid-search.md): a self-hosted embedding model, still in-process.)
+   embedding model: no code leaves Darb's network to build the index. (A self-hosted
+   embedding model was tried and not adopted: [ADR-0002](0002-hybrid-search.md).)
 3. **Qdrant, self-hosted**, one collection behind an alias so a later layout (for
    example hybrid search with a self-hosted embedding model) can be built beside it.
 4. **Results only.** The MCP tools return code with repository, commit, path and lines;
