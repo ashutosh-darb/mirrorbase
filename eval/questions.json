@@ -1,0 +1,180 @@
+[
+  {
+    "id": "ps-1",
+    "set": "product-support",
+    "question": "A company switched its card transaction approval workflow to auto-approve, but some card transactions still show 'Approval required'. Why?",
+    "reference": "Each transaction keeps the workflow (version) that was in place when it was authorized; changing the workflow only applies to new transactions. Approval starts only once the transaction is cleared/captured and required items (receipt, memo, custom fields) are complete, so purchases authorized before the switch still wait for approval under the old workflow.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796117906727679"
+  },
+  {
+    "id": "ps-2",
+    "set": "product-support",
+    "question": "What statuses can a card transaction go through in the expense requirements and approval flow?",
+    "reference": "Happy path: Missing items -> Approval required -> Approved. Also: Changes requested, Rejected, Repayment submitted, Repaid. Companies with only Expense Requirements on (no card approvals) see just Missing items and Complete.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796117906727679"
+  },
+  {
+    "id": "ps-3",
+    "set": "product-support",
+    "question": "Is there a limit on how many recipients (beneficiaries) a company can add per day, and why?",
+    "reference": "Yes: 20 new recipients and 30 IBAN lookups per company per day. They are fraud and cost controls (stop a compromised admin adding many payees; cap paid IBAN verification lookups with the provider, Lean).",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796212099256059"
+  },
+  {
+    "id": "ps-4",
+    "set": "product-support",
+    "question": "When transactions are exported to Odoo, where does the transaction note/memo show up? The client says it is missing.",
+    "reference": "For Odoo the note goes to the journal entry's internal note (Other Info tab). The Label column on the journal lines only carries the reference (e.g. DARB-155113), so it looks missing there.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796203956033959"
+  },
+  {
+    "id": "ps-5",
+    "set": "product-support",
+    "question": "Do card holders receive the approval flow SMS, or only clients and admins?",
+    "reference": "Only clients and admins (whoever can edit card policy); card holders do not.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796128719075949"
+  },
+  {
+    "id": "ps-6",
+    "set": "product-support",
+    "question": "A person who is already an admin at one company was invited as admin to a second company (multi-company access), but signing in with his phone fails. What does the invite need to match?",
+    "reference": "The invite is refused when the phone already belongs to an existing login but the email typed differs from that login's email. Invite him with the same email he signs in with at the other company, plus the same phone (and ID).",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796216138749939"
+  },
+  {
+    "id": "ps-7",
+    "set": "product-support",
+    "question": "Why does the transaction report PDF sometimes show a Running Balance column and sometimes not?",
+    "reference": "Running Balance is only shown when the report isn't filtered by person, card or wallet.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796217687179219"
+  },
+  {
+    "id": "ps-8",
+    "set": "product-support",
+    "question": "A client wants a second branch with its own separate Darb account. Both branches are under the same CR number. Can they have separate accounts (multi-entity)?",
+    "reference": "No: multi-entity / separate accounts are not possible for companies under the same CR number (a solution is being researched).",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1795596077012149"
+  },
+  {
+    "id": "ps-9",
+    "set": "product-support",
+    "question": "Where can a client see their cashback amount in the dashboard?",
+    "reference": "Cashback is shown in the Rewards section (the separate cashback wallet was moved into Rewards).",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1795345197366409"
+  },
+  {
+    "id": "ps-10",
+    "set": "product-support",
+    "question": "Card transactions show 'INVALID TRANSACTION [Pending Authorizations for Auth Reversal not Found]'. What does that mean, and did money move?",
+    "reference": "The processor (eMcREY) sent reversals for authorizations that never placed a hold (the original payments were declined), so the ledger rejects the reversal because there is no pending authorization to reverse. No money moved; no wallet was charged or held.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1795337995467769"
+  },
+  {
+    "id": "da-1",
+    "set": "darb-agent",
+    "question": "For Treasury, companies have to fill out an application. Which database table stores that application data?",
+    "reference": "TreasuryAccount (one row per client, prisma/schema/treasury.prisma): applicationAnswers JSON (annualTurnover, employeeCount, vatNumber, article note), status DRAFT -> SCREENED -> Abyan's KYB result, consent fields on submit. Authorisation answer, date of birth and PDFs go to Abyan only.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1797826020477469",
+    "darb_agent_seconds": 348
+  },
+  {
+    "id": "da-2",
+    "set": "darb-agent",
+    "question": "Why does downloading the IBAN certificate from Add funds give the old certificate (two barcodes) while Settings > Documents gives the new one?",
+    "reference": "Two code paths: Add funds -> issueIbanCertificate (lib/issued-documents/issue.ts) renders the old template via generateIbanCertificatePdf; Settings > Documents -> prepareIbanCertificate (prepare.ts) renders the new V2.1 template (renderIbanCertificateV21). The mobile admin app also uses the old generator.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1797830150123359",
+    "darb_agent_seconds": 450
+  },
+  {
+    "id": "da-3",
+    "set": "darb-agent",
+    "question": "In the Inbox, why are the Actions empty and the select-all checkbox unclickable for payment requests? Can payments be bulk-approved with one OTP?",
+    "reference": "By design: payment rows only open the payment drawer (approve needs an OTP), so Actions is empty and the row checkbox is disabled; only card and limit requests are selectable and bulk-approvable. Each OTP is bound to one payment and step, so bulk payment approval needs a new batch OTP and a design/security review - not easy.",
+    "source": "https://darb-hq.slack.com/archives/C0CMSQK7KPC/p1797411627981299",
+    "darb_agent_seconds": 127
+  },
+  {
+    "id": "da-4",
+    "set": "darb-agent",
+    "question": "The Inbox tab shows a count of 1 but the inbox is empty. How is that badge count worked out, and why could it be stuck?",
+    "reference": "The badge (countInboxNeedActions) uses the same queries as the feed but is computed once when the client layout renders on the server (app/client/(active)/layout.tsx); navigating inside the portal keeps the old number, and the Inbox only refreshes it after an approve/reject there. So it goes stale when items clear elsewhere.",
+    "source": "https://darb-hq.slack.com/archives/C0CMSQK7KPC/p1797235897783299",
+    "darb_agent_seconds": 750
+  },
+  {
+    "id": "da-5",
+    "set": "darb-agent",
+    "question": "Why can't a company owner change the phone number of a member who is an Auditor? Shouldn't owners be able to edit members' phone numbers?",
+    "reference": "Owners can edit an Auditor's name and phone today: hasEditableDetails allows it when the viewer has canEditAnyDetails (owner-level); admins can only edit Employee-role members. A save can still be refused when the Auditor's login is shared with another company (SIGN_IN_DETAILS_OWN: only the person can change it, from their own profile), when the number belongs to another active user (PHONE_IN_USE), or when it is not a valid number. (When the question was asked, before ~10 Dec, the UI locked details for every non-Employee role.)",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796909849526679",
+    "darb_agent_seconds": 125
+  },
+  {
+    "id": "da-6",
+    "set": "darb-agent",
+    "question": "An employee says he can't see all the transactions on his card in the app. Why might that be?",
+    "reference": "The employee app lists transactions by person (Transaction.memberId), not by card, so transactions on his card tagged to another member (or before he was assigned) don't show.",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1796902681154569",
+    "darb_agent_seconds": 282
+  },
+  {
+    "id": "da-7",
+    "set": "darb-agent",
+    "question": "When switching a member from Auditor to Employee, the employee's additional roles don't show; we have to save, reopen and then add them. How does the role switch handle additional roles?",
+    "reference": "Current main already handles it: when Employee is picked, the Additional roles section (Manager, Accountant, Payments initiator) appears in the same drawer and is granted in the same save (grantSwitchAddOns in ManageMemberSheet.tsx, DARB-3142); production was likely on an older build.",
+    "source": "https://darb-hq.slack.com/archives/C0CMSQK7KPC/p1796733975766119",
+    "darb_agent_seconds": 306
+  },
+  {
+    "id": "da-8",
+    "set": "darb-agent",
+    "question": "When we issue an expense card, the SMS always says 'Download the DarbPay app' even if the user has the app. Can we detect that and say 'view it in the app' instead?",
+    "reference": "Yes, feasible: sendCardHolderSMS (lib/actions/client/notifications.ts) always uses the cardHolderSMS template and the /app/open link redirects to the store. Installation can't be detected, but sign-in signals exist (UserDevice MOBILE, UserDeviceToken, mobile Session); add an in-app template and use the card deep link.",
+    "source": "https://darb-hq.slack.com/archives/C0CMSQK7KPC/p1796717286074329",
+    "darb_agent_seconds": 191
+  },
+  {
+    "id": "da-9",
+    "set": "darb-agent",
+    "question": "Where does the alert 'Bank payment refund needs reconciliation - Waiting for original SADAD payment settlement' come from, and what does it mean?",
+    "reference": "From the bank-refund reconciler (reconcileAnbPaymentRefunds in lib/services/anb-payment-refunds.ts), run every 5 minutes in the intraday ANB statement job. The reason means the returned credit's original SADAD payment isn't settled yet or can't be found; it retries each run and alerts at most once an hour per credit.",
+    "source": "https://darb-hq.slack.com/archives/C095TL4FDHB/p1797489604382639",
+    "darb_agent_seconds": 218
+  },
+  {
+    "id": "da-10",
+    "set": "darb-agent",
+    "question": "A client changed the payment approval workflow and keeps receiving the same email every few minutes. What in the code causes repeated payment-approval emails?",
+    "reference": "sendRecentSettingsEmails runs every 5 minutes and re-sends the 'workflow saved' email to the owner and admins for Payments workflow versions saved in the last 24 hours. dispatchEmail skips a recipient only when emailWentOut is true: the log row is SENT, or FAILED with an error reported after the send (a bounce or similar). Any other FAILED row is retried on every run for up to 24 hours, so repeated emails mean the send keeps failing (or the row is marked FAILED after the email went out); every new save is also a new version with its own email. (When the question was asked, a delivered-then-bounced email was turned into FAILED and resent; emailWentOut now treats it as sent.)",
+    "source": "https://darb-hq.slack.com/archives/C0B5RNKH05T/p1798008986995079",
+    "darb_agent_seconds": 371
+  },
+  {
+    "id": "cr-1",
+    "set": "cross-repo",
+    "question": "In the mobile app, which portal API does the Treasury tab load its state from, and which portal file handles that request?",
+    "reference": "darb-mobile lib/api/fetchers.ts fetchAdminTreasuryState calls GET /api/admin/treasury; darb-portal app/api/admin/treasury/route.ts (GET) handles it.",
+    "source": ""
+  },
+  {
+    "id": "cr-2",
+    "set": "cross-repo",
+    "question": "When the portal reads the BIN sponsor account from the ledger, which ledger endpoint and controller method handle that call?",
+    "reference": "darb-portal lib/integration/Ledger/ledgerService.ts (~line 839) calls GET /api/accounts/{id}; darb-ledger AccountController.java @GetMapping(\"/{id}\") (line ~35) under @RequestMapping(\"/api/accounts\").",
+    "source": ""
+  },
+  {
+    "id": "cr-3",
+    "set": "cross-repo",
+    "question": "Which portal endpoint does the mobile app call to load an employee's cards, and where is it implemented in the portal?",
+    "reference": "darb-mobile lib/api/fetchers.ts (~line 65) calls GET /api/employee/v1/cards; darb-portal app/api/employee/v1/cards/route.ts handles it.",
+    "source": ""
+  },
+  {
+    "id": "cr-4",
+    "set": "cross-repo",
+    "question": "When a cash withdrawal expires, which ledger endpoint does the portal call, and which ledger controller method handles it?",
+    "reference": "darb-portal lib/integration/Ledger/ledgerService.ts (~line 1471) calls POST /api/transactions/{rootId}/expire-cash-withdrawal; darb-ledger TransactionController.java @PostMapping(\"/{id}/expire-cash-withdrawal\") (line ~169) under @RequestMapping(\"/api/transactions\").",
+    "source": ""
+  }
+]

@@ -1,0 +1,450 @@
+{
+  "created": "2026-12-27T05:55:25+00:00",
+  "url": "http://localhost:8080/mcp",
+  "summary": {
+    "questions": 24,
+    "correct": 18,
+    "partly": 4,
+    "wrong": 2,
+    "points": 20.0,
+    "median_seconds": 12.9,
+    "median_confidence": 83.5,
+    "mean_confidence": 78.5,
+    "errors": 0,
+    "other_tools": 0,
+    "cross-repo": {
+      "median_seconds": 10.5,
+      "grades": [
+        4,
+        0,
+        0
+      ]
+    },
+    "darb-agent": {
+      "median_seconds": 15.4,
+      "grades": [
+        8,
+        2,
+        0
+      ]
+    },
+    "product-support": {
+      "median_seconds": 13.9,
+      "grades": [
+        6,
+        2,
+        2
+      ]
+    }
+  },
+  "results": [
+    {
+      "id": "ps-1",
+      "set": "product-support",
+      "answer": "The new auto-approve workflow applies only to card transactions dated after it was saved. A transaction that already had its workflow keeps that workflow.\n\n- **Transactions dated before the change:** Darb picks the workflow by transaction date. It uses the latest workflow version created on or before the `transactionDate`, so earlier transactions get the old version.\n- **Transactions already in the flow:** once Darb creates a transaction's approval record, it stores that workflow version on the record (`policyVersionId`). After that it reuses the saved approval path, so a later change to the workflow doesn't affect it.\n\nThese transactions still need someone to approve them by hand.\n\nKey files:\n- darb-portal:lib/services/card-approval/reconcile.ts:317-350\n- darb-portal:lib/services/approval-workflow/index.ts:1396-1402\n\nConfidence: 75%",
+      "confidence": 75,
+      "seconds": 15.8,
+      "mirrorbase_calls": 7,
+      "other_tools": [],
+      "error": false,
+      "grade": "partly",
+      "reason": "The answer correctly says transactions keep the workflow version in place at their date, so the change only affects new ones, but it omits the reference's point that approval only starts once the transaction is cleared and its required items (receipt, memo, custom fields) are complete.",
+      "votes": [
+        "partly",
+        "partly",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-2",
+      "set": "product-support",
+      "answer": "A card transaction has two separate statuses here.\n\n- **Expense Requirements:** `MISSING_ITEMS` (a required item is still empty), `COMPLETE` and `VOIDED` (the authorization was reversed or declined). A `COMPLETE` transaction goes back to `MISSING_ITEMS` if a new requirement is added before it settles. After settling, only removing a required item can do that.\n- **Card approval:** `MISSING_ITEMS`, `AWAITING_SETTLEMENT`, `APPROVAL_REQUIRED`, `CHANGES_REQUESTED`, `APPROVED`, `REJECTED`, `REPAYMENT_SUBMITTED`, `REPAID` and `VOID`.\n\nThe Transactions page shows one status: the card approval one first. `AWAITING_SETTLEMENT` and `VOID` show a blank cell, and then a transaction left incomplete shows \"Missing items\". I only read the status lists, not the code that moves a transaction between them.\n\n- darb-portal:prisma/schema/submission-policy.prisma:63-73\n- darb-portal:prisma/schema/card-transaction-approval.prisma:63-73\n- darb-portal:lib/services/card-approval/approval-status-filter.ts:15-25\n\nConfidence: 80%",
+      "confidence": 80,
+      "seconds": 11.8,
+      "mirrorbase_calls": 4,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer lists every status in the reference, including Missing items, Approval required, Approved, Changes requested, Rejected, Repayment submitted and Repaid, and separates out the Expense Requirements-only statuses (Missing items, Complete); it contradicts nothing, though it does not spell out the happy-path order.",
+      "votes": [
+        "partly",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-3",
+      "set": "product-support",
+      "answer": "Yes. A company can add at most **20 beneficiaries in any rolling 24 hours**. The cap is an anti-fraud (\"anti-mule\") measure: it slows down someone who has taken over an admin session and is adding many payees at once. Deleted beneficiaries still count, so deleting and re-adding doesn't reset the limit. The cap is checked at preview and checked again at confirm. When it's hit, the user gets `TOO_MANY_BENEFICIARIES`. There's also a separate limit of 30 bank-account (IBAN) lookups per day, because each lookup costs a paid provider call.\n\n- darb-portal:lib/services/transfers/beneficiaries/beneficiaries.ts:61-74\n- darb-portal:lib/services/transfers/beneficiaries/beneficiaries.ts:212-271 (preview check)\n- darb-portal:lib/services/transfers/beneficiaries/beneficiaries.ts:456-574 (confirm re-check)\n\nConfidence: 92%",
+      "confidence": 92,
+      "seconds": 8.6,
+      "mirrorbase_calls": 2,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states both limits (20 recipients and 30 IBAN lookups per day) and both rationales (anti-fraud against a compromised admin, and the cost of paid lookups); its extra details do not contradict the reference, though it does not name Lean and says 'rolling 24 hours' instead of 'per day'.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-4",
+      "set": "product-support",
+      "answer": "For card expenses, the note goes to two places on the Odoo journal entry (ref `DARB-<id>`). It is the **label on the expense and bank lines**, and it is also added to the end of the entry's **narration** after \" – \". For Payments-lane entries (bills, transfers, SADAD), the note becomes the **bill line description**.\n\nIt most likely looks missing for one of two reasons. A note added or edited after the export never reaches Odoo; the portal tells the user this. And a note that is blank or only invisible characters is not sent.\n\n- `darb-portal:lib/services/accounting/odoo-sync.service.ts:37-45,77-103`\n- `darb-portal:lib/integration/odoo/OdooService.ts:45-63`\n- `darb-portal:lib/services/accounting/payment-export/bill-values.ts:76-99`\n\nConfidence: 80%",
+      "confidence": 80,
+      "seconds": 12.1,
+      "mirrorbase_calls": 5,
+      "other_tools": [],
+      "error": false,
+      "grade": "wrong",
+      "reason": "The answer claims the note appears as the label on the journal lines, contradicting the reference which says the Label column only carries the DARB reference and the note lives in the journal entry's internal note (Other Info tab), so it misidentifies why it looks missing.",
+      "votes": [
+        "wrong",
+        "wrong",
+        "wrong"
+      ]
+    },
+    {
+      "id": "ps-5",
+      "set": "product-support",
+      "answer": "Yes, but only when the card holder is acting in the flow. In payment approvals, each security-code SMS goes to the person submitting or approving, on their own phone. It never goes to the company's contact number, and nobody else gets a copy. An Employee with the Payments initiator add-on can submit payments from the cardholder app, so they get the submit code by SMS.\n\nI've assumed \"approval flow\" means payment approvals. Card-transaction and request approvals send push notifications, not SMS.\n\n- darb-portal:lib/services/payment-approval/bound-code.ts:20-27\n- darb-portal:sms-cst-templates/sms_templates.py:166-169\n- darb-portal:lib/services/card-approval/notify.ts:48-77\n\nConfidence: 55%",
+      "confidence": 55,
+      "seconds": 38.3,
+      "mirrorbase_calls": 12,
+      "other_tools": [],
+      "error": false,
+      "grade": "wrong",
+      "reason": "The answer says card holders do receive the approval SMS when acting in the flow, contradicting the reference that only clients and admins (those who can edit card policy) receive it and card holders do not.",
+      "votes": [
+        "wrong",
+        "wrong",
+        "wrong"
+      ]
+    },
+    {
+      "id": "ps-6",
+      "set": "product-support",
+      "answer": "The invite's email and phone must both match the email and phone already on his existing login, and both have to point to that same active account. If only one matches, the code treats the invite as a conflict and refuses it with `IDENTIFIER_IN_USE`. If the invite phone isn't on his account, signing in with it tries to accept the invite, which then fails with \"The invitation could not be accepted.\" It also fails if the account is banned or a staff login, if he's already a member of the second company, or if he has no active role in another active company.\n\nWhen both match, signing in by phone is just a normal sign-in to his existing account. The invite isn't accepted then: he has to open the invite link while signed in as that account and accept it there.\n\n- darb-portal:lib/services/member-invite-existing-login.ts:17-73\n- darb-portal:lib/services/member-invite.ts:1702-1708\n- darb-portal:lib/services/auth/invite-sign-in.ts:71-108\n\nConfidence: 75%",
+      "confidence": 75,
+      "seconds": 17.8,
+      "mirrorbase_calls": 6,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states the key point that the invite's email must match the email on the existing login that owns the phone, otherwise it is refused as a conflict; it omits the ID, and its extra details do not contradict the reference.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-7",
+      "set": "product-support",
+      "answer": "The column depends on the filters used for the report. Running Balance is the company wallet's balance. If the report is filtered down to one part of the company, the balance would look like that part's own balance and be wrong, so the PDF drops the column.\n\nFilters that remove it: a card, member, group, vehicle, wallet, manager, manager team, spender, card type, or an active member-field filter. A report of the whole company, filtered only by things like date, keeps the column.\n\n- darb-portal:lib/transaction-report/report-where.ts:28-49\n- darb-portal:lib/actions/client/transaction-report-pdf-download.ts:152-154\n\nConfidence: 88%",
+      "confidence": 88,
+      "seconds": 11.6,
+      "mirrorbase_calls": 5,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states that Running Balance is dropped when the report is filtered by person (member/spender), card, or wallet and kept for whole-company reports, matching the reference, with extra filter detail that doesn't contradict it.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-8",
+      "set": "product-support",
+      "answer": "Not under the same CR number. Darb lets one owner run several companies with the \"Add entity\" button and the workspace switcher. But \"Add entity\" goes through the normal signup, and signup always rejects a CR number that's already fully onboarded (error `crn_onboarded`). The only exception is when the first account's KYC has been released, meaning that account was closed on request or offboarded after rejection. The second branch would need its own CR number. I didn't find any admin override that allows two active accounts on one CR.\n\n- darb-portal:lib/services/signup/kyc-lookup.ts:18-33\n- darb-portal:lib/actions/client/signup-registration.ts:374-378\n- darb-portal:lib/actions/client/workspace.ts:160-212\n\nConfidence: 82%",
+      "confidence": 82,
+      "seconds": 15.7,
+      "mirrorbase_calls": 8,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer says separate accounts are not possible under the same CR number, which matches the reference's key point; the extra code detail does not contradict it, and leaving out that a solution is being researched is minor.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-9",
+      "set": "product-support",
+      "answer": "In the client portal, cashback is shown on the **Rewards** page. A \"Cashback earned\" block at the top shows this month's total in SAR and how many eligible transactions it came from. If there's no cashback yet, it shows placeholder text instead. If the figure can't be loaded, it says cashback is unavailable.\n\nThe **Insights** total-spend card also shows a \"cashback earned\" line for the selected period. That line is hidden when filters are applied.\n\nManagers don't see either figure, because it's a company-wide number. The exception is a manager with the accountant add-on.\n\n- darb-portal:app/client/(active)/rewards/_components/RewardsCashback.tsx:15-49\n- darb-portal:app/client/(active)/rewards/page.tsx:8-18\n- darb-portal:lib/services/insights/cashback.ts:19-28\n\nConfidence: 85%",
+      "confidence": 85,
+      "seconds": 9.0,
+      "mirrorbase_calls": 3,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states that cashback is shown on the Rewards page, which matches the reference's key point, and its extra detail about the Insights card and manager visibility does not contradict it.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "ps-10",
+      "set": "product-support",
+      "answer": "That exact text doesn't appear anywhere in Darb's code, so it most likely comes from the card processor (eMcREY), not from Darb. It means a reversal arrived but there was no pending authorization for it to cancel. In Darb, a reversal with no recorded original is approved without posting anything to the ledger. Darb also notes the reversal, so if the original authorization shows up later, it's declined as INVALID_TRANSACTION. From the code, no money moved, but check the specific card's ledger to confirm for that case.\n\n- darb-portal:lib/integration/emcrey/strategies/PaymentAuthReversal.ts:135-151\n- darb-portal:lib/services/emcrey-timeout-reversal.ts:41-67\n- darb-portal:lib/integration/emcrey/strategies/PaymentAuth.ts:607\n\nConfidence: 60%",
+      "confidence": 60,
+      "seconds": 19.8,
+      "mirrorbase_calls": 6,
+      "other_tools": [],
+      "error": false,
+      "grade": "partly",
+      "reason": "It correctly says the reversal had no pending authorization to cancel and that no money moved, but it misses that the original payments were declined, and it attributes the message to the processor while claiming Darb approves such reversals, which blurs the reference's point that Darb's ledger rejects them.",
+      "votes": [
+        "partly",
+        "partly",
+        "partly"
+      ]
+    },
+    {
+      "id": "da-1",
+      "set": "darb-agent",
+      "answer": "There's no separate application table. The Treasury application is stored on the **`TreasuryAccount`** table, one row per client. The model has no `@@map`, so the database table is also named `TreasuryAccount`. The form answers (annual turnover, employee count) are kept in the `applicationAnswers` JSON column so a re-application opens pre-filled. The same row tracks the application's `status` (DRAFT → SCREENED/PENDING → VERIFIED/REJECTED), `submittedAt`, and Abyan's company id (`providerCompanyId`). The company details themselves are sent to Abyan (the Treasury partner).\n\n- darb-portal:prisma/schema/treasury.prisma:16-89\n- darb-portal:lib/services/treasury/account-opening.ts:771-837\n\nConfidence: 88%",
+      "confidence": 88,
+      "seconds": 9.7,
+      "mirrorbase_calls": 3,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "Identifies the TreasuryAccount table (one row per client) with applicationAnswers JSON and status progression, matching the reference's key point, with only minor omissions of secondary details.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-2",
+      "set": "darb-agent",
+      "answer": "They use two different code paths that draw two different layouts.\n\n- **Add funds:** the button calls `generateCertificateAction`, which calls `issueIbanCertificate`. That function still renders the old layout (`generateIbanCertificatePdf`). When Account Documents is on for the user and the company has an identifier, it prints two QR codes: one holding the bare IBAN (\"Scan to copy IBAN\") and one for verification.\n- **Settings > Documents:** this request goes to `prepareIbanCertificate`, which uses the new V2.1 layout (`renderIbanCertificateV21`). That layout has a single verification QR.\n\nThe Add funds path was never moved over to V2.1. The DARB-2964 spec lists that certificate code as out of scope.\n\n- darb-portal:lib/actions/client/generatePDF.ts:9-28\n- darb-portal:lib/issued-documents/issue.ts:446-487\n- darb-portal:lib/issued-documents/prepare.ts:300-316\n\nConfidence: 85%",
+      "confidence": 85,
+      "seconds": 14.7,
+      "mirrorbase_calls": 7,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "It identifies both code paths as the reference does: Add funds goes through issueIbanCertificate to the old generateIbanCertificatePdf, and Settings > Documents goes through prepareIbanCertificate to renderIbanCertificateV21; it leaves out only the minor note that the mobile admin app also uses the old generator.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-3",
+      "set": "darb-agent",
+      "answer": "This is how the product is built, not a bug, and payments can't be bulk-approved. Every transfer or SADAD payment needs its own OTP, so it has to be approved one at a time from its drawer.\n\n- **Empty Actions:** Payment rows leave the Actions cell blank on purpose. Clicking the row opens the payment's drawer, which has Approve, Return and Reject.\n- **Greyed-out checkbox:** The row checkbox is always unticked and disabled. A code comment says \"Payments are approved one by one, with an OTP, in their drawer.\"\n- **Select-all disabled:** Select-all only picks up card requests that the viewer can decide, and never wallet top-ups. If the page shows only payments, nothing can be selected, so the header checkbox stays disabled.\n- **Bulk approve:** Bulk Approve and Reject cover card requests only. I found no bulk-payment approval, in the web Inbox or anywhere else in the code.\n\nKey files:\n- `darb-portal:app/client/(active)/inbox/_components/PaymentInboxRow.tsx:23-39,77`\n- `darb-portal:app/client/(active)/inbox/_components/InboxTable.tsx:107-110,252-257`\n\nConfidence: 88%",
+      "confidence": 88,
+      "seconds": 12.1,
+      "mirrorbase_calls": 5,
+      "other_tools": [],
+      "error": false,
+      "grade": "partly",
+      "reason": "The answer correctly says this is by design (payment rows open an OTP-gated drawer and have disabled checkboxes), but it says only card requests are selectable and bulk-approvable when the reference also includes limit requests, and it misses that bulk payment approval would need a new batch OTP plus a design/security review.",
+      "votes": [
+        "partly",
+        "partly",
+        "partly"
+      ]
+    },
+    {
+      "id": "da-4",
+      "set": "darb-agent",
+      "answer": "The badge adds up two separate counts. The first comes from `GET /api/admin/inbox/count`: requests you can decide plus card transactions you need to act on. The second is the number of pending transfer and SADAD approvals, when payment approvals are on. Any total above 0 shows as a number.\n\nIt can get stuck because the badge doesn't come from the list you see. The app caches the count and doesn't reload it when the app comes back into focus. It reloads only when the Inbox screen opens, on pull-to-refresh, after a card-transaction decision made in the app, or when the connection comes back. So an item decided somewhere else, such as on web, can leave a stale \"1\". Filters also hide items from the list but never change the badge. Ask the user to clear any filters and pull to refresh. I didn't check whether the server counts exactly the same items the list shows.\n\n- darb-mobile:hooks/use-inbox-count.ts:14-27\n- darb-mobile:lib/utils/admin-requests.ts:30-40\n- darb-portal:lib/services/inbox/feed.ts:149-161\n\nConfidence: 62%",
+      "confidence": 62,
+      "seconds": 27.3,
+      "mirrorbase_calls": 11,
+      "other_tools": [],
+      "error": false,
+      "grade": "partly",
+      "reason": "The answer explains staleness from caching with limited refresh triggers, but it describes a mobile-app API-fetch mechanism instead of the reference's key point: the portal badge (countInboxNeedActions) is computed once during the server render of app/client/(active)/layout.tsx and only refreshes after an approve/reject in the Inbox.",
+      "votes": [
+        "wrong",
+        "partly",
+        "partly"
+      ]
+    },
+    {
+      "id": "da-5",
+      "set": "darb-agent",
+      "answer": "Owners can edit an Auditor's phone number, so if it's blocked, one of the save checks below is refusing the change.\n\n**Owners are allowed.** The permissions code says the owner can edit every member's name and contact, Auditors included (`canEditAnyDetails`). Admins can only edit Employees, so check the person trying is really the owner.\n\n**What can still block the save** (in `updateMemberProfile`):\n- **Shared login (`SIGN_IN_DETAILS_OWN`):** if the Auditor's login also belongs to another company, only that person can change their email or phone, from their own profile. Name-only edits still save.\n- **Number in use (`PHONE_IN_USE`):** another active login, or another active member of the same company, already has that number.\n- **Own profile:** nobody can edit their own row from this screen.\n\nAsk which error message appeared; it tells you which case it is.\n\nFiles:\n- darb-portal:app/client/(active)/company/_team-structure/member-panel-permissions.ts:136-138\n- darb-portal:lib/actions/client/company-member.ts:559-570\n- darb-portal:lib/actions/client/company-member.ts:601-610\n\nConfidence: 75%",
+      "confidence": 75,
+      "seconds": 19.0,
+      "mirrorbase_calls": 6,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states that owners can edit Auditors via canEditAnyDetails while admins are limited to Employees, and it names the SIGN_IN_DETAILS_OWN and PHONE_IN_USE save refusals; it leaves out the invalid-number case and the historical UI lock but contradicts nothing in the reference.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-6",
+      "set": "darb-agent",
+      "answer": "The app only shows a transaction if all of these are true:\n\n- **It's recorded under his own member ID.** The app's API filters on the transaction's `memberId`, not on the card. So if someone else used the card, or the transaction was logged against another person, he won't see it.\n- **Its status is CAPTURED or PENDING.** Declined, reversed or other statuses are left out.\n- **It's a payment or a refund.** Other transaction types aren't listed.\n\nAlso check two things in the app:\n- He's on the \"All\" tab, not \"Missing\", which shows only payments still missing a receipt.\n- He has no filters on, and he scrolls down, because the list loads 20 at a time.\n\nKey files:\n- darb-portal:app/api/employee/transactions/route.ts:59-75\n- darb-portal:lib/services/person-scope.ts:83-86\n- darb-mobile:hooks/use-transactions.ts:49-88\n\nConfidence: 75%",
+      "confidence": 75,
+      "seconds": 13.4,
+      "mirrorbase_calls": 4,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states the key point that the app filters transactions by the person's memberId rather than by card, so card transactions attributed to another member are hidden; the extra status, type, and UI details don't contradict the reference, though it omits the pre-assignment case.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-7",
+      "set": "darb-agent",
+      "answer": "Short answer: switching someone to Employee is meant to show the Additional Roles right away, in the same form (ticket DARB-3142). I couldn't find a bug in the code that matches what you're seeing.\n\n- **How it works:** when Employee is picked, the web sheet shows the Additional Roles with nothing ticked. When you save, it does the role switch first, then gives the roles you picked. The mobile app does the same.\n- **When the list is hidden:** if custom roles are on for the company and the person editing isn't an owner or admin, the web field doesn't show at all.\n\nI'd ask engineering to reproduce it, and note whether it was on web or mobile, plus who was editing.\n\nKey files:\n- darb-portal:app/client/(active)/company/_team-structure/ManageMemberSheet.tsx:503-504, 996-1016, 1229-1241\n- darb-portal:app/client/(active)/company/_team-structure/ManageMemberSheet.tsx:667-690\n- darb-mobile:app/admin-member-edit.tsx:250-262\n\nConfidence: 55%",
+      "confidence": 55,
+      "seconds": 45.8,
+      "mirrorbase_calls": 14,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer states the reference's key point: on current code, picking Employee shows the Additional Roles in the same sheet and grants them in the same save (DARB-3142, ManageMemberSheet.tsx); it omits the likely older-build explanation but contradicts nothing.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-8",
+      "set": "darb-agent",
+      "answer": "Not today. The SMS that goes out when a cardholder is linked to a card sends everyone the same `cardHolderSMS` text with the `/app/open` link. The code even comments \"Use app download link for all users\". The only check before sending is whether a login exists. It's technically possible, though: the portal already records app usage, in `UserDevice` rows (`surface` MOBILE, `appVersion`, `lastSeenAt`) and in the push tokens the app registers. It needs a code change: a check on those records plus a new \"view it in the app\" message.\n\n- darb-portal:lib/actions/client/notifications.ts:551-577\n- darb-portal:lib/services/admin-cardholder-link.ts:161-176\n- darb-portal:prisma/schema/device.prisma:139-171\n\nConfidence: 85%",
+      "confidence": 85,
+      "seconds": 16.1,
+      "mirrorbase_calls": 7,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer matches the reference's key points: the SMS always uses the cardHolderSMS template and the /app/open link, and it is feasible with a code change using sign-in signals (UserDevice MOBILE, push tokens) plus a new in-app template; it omits the card deep link and the explicit caveat that installation itself can't be detected, but contradicts nothing.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-9",
+      "set": "darb-agent",
+      "answer": "This is a Slack alert sent to the INCIDENT channel by the portal's bank refund job (`reconcileAnbPaymentRefunds`). It fires when ANB credits a SADAD refund or reversal back to us, but the job can't yet find the original SADAD payment in a settled state. \"Waiting for original SADAD payment settlement\" means the payment wasn't found, or it isn't PAID with its ledger hold and settle entries recorded yet.\n\nThis reason without anything added is a \"not ready\" case, so the alert should say \"Queued for automatic retry.\" For a reversal that names no payment, the reason gets \"; still not resolved 72 hours after the credit\" added once 72 hours have passed, and the refund is paused for manual review. The alert itself tells staff to check existing wallet credits before doing anything manually.\n\n- darb-portal:lib/services/anb-payment-refunds.ts:306-316\n- darb-portal:lib/services/anb-payment-refunds.ts:51-56\n- darb-portal:lib/services/anb-payment-refunds.ts:930-951\n\nConfidence: 88%",
+      "confidence": 88,
+      "seconds": 12.3,
+      "mirrorbase_calls": 4,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "It names reconcileAnbPaymentRefunds in lib/services/anb-payment-refunds.ts, explains that the original SADAD payment is either not found or not yet settled, and says the case is retried automatically; it omits the 5-minute intraday schedule and the hourly alert throttle but contradicts nothing.",
+      "votes": [
+        "partly",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "da-10",
+      "set": "darb-agent",
+      "answer": "I couldn't find a confirmed bug. The code is built to send each email only once, so the repeats most likely come from failed sends being retried.\n\n- **What runs:** After a Payments workflow is saved, a job that runs every 5 minutes re-sends the \"workflow saved\" email to the owner and admins. It keeps doing this for 24 hours.\n- **What should stop it:** Each send has a unique key per workflow version and person. Once the log for that key says SENT, or the email bounced or was marked as spam at the same address, it isn't sent again.\n- **Why it might repeat:** If the send is logged as FAILED for any other reason, every 5-minute run tries again. That would match what the client sees. Check the notification log for that key to confirm.\n\nKey files:\n- darb-portal:app/jobs/payment-approvals/notifications/route.ts:9-26\n- darb-portal:lib/services/payment-approval/notifications/settings.ts:44-63, 132-135\n- darb-portal:lib/services/notification/channels/email.ts:61-78\n\nConfidence: 45%",
+      "confidence": 45,
+      "seconds": 32.2,
+      "mirrorbase_calls": 10,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "It covers the reference's key points: the 5-minute job re-sends the 'workflow saved' email to owner and admins for 24 hours, sends are skipped only for SENT or bounced/after-send failures, and any other FAILED row is retried every run; it omits only the minor note that each new save creates its own version and email.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "cr-1",
+      "set": "cross-repo",
+      "answer": "The Treasury tab gets its state from **`GET /api/admin/treasury`**. The mobile hook `useAdminTreasury` calls `fetchAdminTreasuryState`, which sends that request.\n\nIn the portal, the route file `app/api/admin/treasury/route.ts` contains only `export const GET = treasuryHttp.state`. The real handler is `state` in `lib/admin-api/treasury/treasury.http.ts`, which calls `getAdminTreasuryState(ctx)`. The route needs the `treasuryApp` flag (if it's off, the portal returns 404 FEATURE_DISABLED) and the `treasury:read` permission.\n\n- darb-mobile:lib/api/fetchers.ts:7526-7533\n- darb-portal:app/api/admin/treasury/route.ts:1-4\n- darb-portal:lib/admin-api/treasury/treasury.http.ts:49-62\n\nConfidence: 93%",
+      "confidence": 93,
+      "seconds": 10.7,
+      "mirrorbase_calls": 4,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer names GET /api/admin/treasury called via fetchAdminTreasuryState in darb-mobile lib/api/fetchers.ts and the portal route app/api/admin/treasury/route.ts (GET), matching the reference, with extra delegation detail that doesn't contradict it.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "cr-2",
+      "set": "cross-repo",
+      "answer": "The portal's `ledgerService.getBinSponsorAccount()` sends `GET /api/accounts/3` to the ledger. The ID is hard-coded as `BIN_SPONSOR_ACCOUNT_ID = 3`. On the ledger side, `AccountController.getAccountById(@PathVariable Long id)` handles it. That method looks up the account by ID and returns it as an `AccountDTO`, or a 404 if no account has that ID. The admin settlement action `getSettlementAccountBalances` uses this call to show the BIN sponsor balance.\n\n- darb-portal:lib/integration/Ledger/ledgerService.ts:122, 837-850\n- darb-ledger:src/main/java/com/darb/ledger/controller/AccountController.java:35-50\n- darb-portal:lib/actions/admin/financial/settlement.ts:115-134\n\nConfidence: 95%",
+      "confidence": 95,
+      "seconds": 10.1,
+      "mirrorbase_calls": 3,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer identifies GET /api/accounts/{id} from ledgerService.ts (~line 837-850) handled by AccountController's id-path GET method (~line 35), matching the reference, with extra plausible detail that does not contradict it.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "cr-3",
+      "set": "cross-repo",
+      "answer": "The mobile app loads an employee's cards with two portal endpoints:\n\n- **`GET /api/employee/v1/cards`** returns the employee's fleet card. The app calls it from `fetchCards`, which the `useCards` hook uses. The portal handles it in `app/api/employee/v1/cards/route.ts`.\n- **`GET /api/employee/cards/expense`** returns all the employee's expense cards. The app calls it from `fetchExpenseCards`, and the portal handles it in `app/api/employee/cards/expense/route.ts`.\n\nWhen a push notification says a card was terminated, the app reloads both lists.\n\n- darb-mobile:lib/api/fetchers.ts:62-104\n- darb-portal:app/api/employee/v1/cards/route.ts:1-60\n- darb-portal:app/api/employee/cards/expense/route.ts:1-40\n\nConfidence: 85%",
+      "confidence": 85,
+      "seconds": 11.8,
+      "mirrorbase_calls": 6,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer names GET /api/employee/v1/cards called from darb-mobile lib/api/fetchers.ts and handled in darb-portal app/api/employee/v1/cards/route.ts, matching the reference; the extra expense-cards endpoint is additional detail that does not contradict it.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    },
+    {
+      "id": "cr-4",
+      "set": "cross-repo",
+      "answer": "The portal calls **`POST /api/transactions/{rootId}/expire-cash-withdrawal`** on the ledger. The ledger handles it in **`TransactionController.expireCashWithdrawal(long id)`**, which passes the call to `transactionService.expireCashWithdrawal(id)`.\n\nIn the portal, an ATM withdrawal command of kind `EXPIRY` calls `ledgerService.expireCashWithdrawal`. If the ledger still reports the withdrawal as `PENDING` afterwards, the portal throws an error.\n\n- darb-portal:lib/services/atm-withdrawal.ts:548-550\n- darb-portal:lib/integration/Ledger/ledgerService.ts:1469-1476\n- darb-ledger:src/main/java/com/darb/ledger/controller/TransactionController.java:169-177\n\nConfidence: 93%",
+      "confidence": 93,
+      "seconds": 10.3,
+      "mirrorbase_calls": 4,
+      "other_tools": [],
+      "error": false,
+      "grade": "correct",
+      "reason": "The answer names the same endpoint (POST /api/transactions/{rootId}/expire-cash-withdrawal) and the same handler (TransactionController's expire-cash-withdrawal method around line 169), and adds accurate supporting detail without contradicting the reference.",
+      "votes": [
+        "correct",
+        "correct",
+        "correct"
+      ]
+    }
+  ]
+}

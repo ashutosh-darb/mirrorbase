@@ -91,6 +91,36 @@ Settings (environment): `QDRANT_URL`, `MIRRORBASE_DATA_DIR`, `MIRRORBASE_REPOS_F
 `SYNC_INTERVAL_SECONDS` (3600), `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`,
 `GITHUB_TOKEN`, `GITLEAKS_BIN`. See `.env.example`.
 
+## Eval: required before production
+
+`eval/questions.json` holds 24 real questions with reference answers checked against the
+code: 10 from #product-support, 10 people asked Darb Agent, 4 that cross repositories.
+Every change to indexing, search, the tools or their instructions must pass it before it
+is deployed:
+
+```bash
+uv run python eval/run.py            # ~10 minutes; needs the `claude` CLI, logged in
+```
+
+Each question is answered by headless Claude with Mirrorbase as its only source, then a
+separate Claude call grades the answer against the reference (correct, partly or wrong;
+three votes, the middle one counts). The run fails (exit 1) when, compared with
+`eval/baseline.json`:
+
+- accuracy drops by more than 2 points (correct = 1, partly = 0.5; the same server scores
+  within about 1.5 points from run to run), or
+- the median answer time rises by more than 25%, or
+- any answer errors or uses a source other than Mirrorbase.
+
+`--url` tests another server (staging); `--set cross-repo` runs one set; `--grade FILE`
+re-grades saved answers; `--local DIR` answers from a checkout of the repositories instead,
+with the same instructions and grader, as a benchmark (27 Dec: Mirrorbase 11.9 s median and
+18.5 points, a local checkout 19.3 s and 17.5 points). When a change is meant to improve results and passes, save it as
+the new baseline with `--write-baseline` and commit the file with the change.
+
+Keep the references true: when the code behind a question changes, update its reference in
+the same PR. Add a question, with a reference, for each wrong answer found in use.
+
 ## Not built yet
 
 Kubernetes manifests, the internal load balancer and VPN access, a read-only
